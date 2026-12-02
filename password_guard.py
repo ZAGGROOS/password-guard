@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """
-Password Guard — حارس كلمات السر
-أداة محلية 100%: تقيّم قوة كلمة السر، وتولّد كلمات سر قوية.
-لا ترسل أي شيء إلى الإنترنت، ولا تحفظ كلمات السر التي تفحصها.
+Password Guard
+A 100% local tool: evaluates password strength and generates strong passwords.
+It never connects to the internet and never stores the passwords you check.
 
-الاستخدام:
-  python3 password_guard.py check          # فحص كلمة سر (تُكتب بشكل مخفي)
-  python3 password_guard.py generate       # توليد كلمة سر قوية (16 حرفاً)
-  python3 password_guard.py generate 20 5  # توليد 5 كلمات سر، طول كل واحدة 20
-  python3 password_guard.py phrase         # توليد عبارة سر سهلة الحفظ
+Usage:
+  python3 password_guard.py check          # check a password (typed hidden)
+  python3 password_guard.py generate       # generate a strong password (16 chars)
+  python3 password_guard.py generate 20 5  # generate 5 passwords, 20 chars each
+  python3 password_guard.py phrase         # generate an easy-to-remember passphrase
 """
 import getpass
 import math
@@ -17,7 +17,7 @@ import secrets
 import string
 import sys
 
-# عينة صغيرة من أشهر كلمات السر المسربة في العالم — للتنبيه فقط
+# A small sample of the world's most common leaked passwords — for warning only
 COMMON_PASSWORDS = {
     "123456", "123456789", "12345678", "password", "qwerty", "111111",
     "123123", "abc123", "password1", "1234567", "12345", "1234567890",
@@ -55,21 +55,21 @@ def entropy_bits(pw: str) -> float:
 
 
 def crack_time_estimate(bits: float) -> str:
-    # افتراض هجوم تخمين سريع: 10 مليارات محاولة في الثانية
+    # Assumes a fast guessing attack: 10 billion attempts per second
     guesses_per_second = 10_000_000_000
     seconds = (2 ** bits) / guesses_per_second
     if seconds < 60:
-        return "أقل من دقيقة"
+        return "less than a minute"
     if seconds < 3600:
-        return f"حوالي {seconds/60:.0f} دقيقة"
+        return f"about {seconds/60:.0f} minutes"
     if seconds < 86400:
-        return f"حوالي {seconds/3600:.0f} ساعة"
+        return f"about {seconds/3600:.0f} hours"
     if seconds < 31557600:
-        return f"حوالي {seconds/86400:.0f} يوم"
+        return f"about {seconds/86400:.0f} days"
     years = seconds / 31557600
     if years < 1000:
-        return f"حوالي {years:.0f} سنة"
-    return "آلاف السنين وأكثر — عملياً غير قابلة للكسر بالتخمين"
+        return f"about {years:.0f} years"
+    return "thousands of years and more — practically unbreakable by guessing"
 
 
 def check_password(pw: str) -> None:
@@ -77,49 +77,49 @@ def check_password(pw: str) -> None:
     tips = []
 
     if pw.lower() in COMMON_PASSWORDS:
-        problems.append("هذه الكلمة من أشهر كلمات السر المسربة في العالم — أي مخترق سيجربها أولاً!")
+        problems.append("This is one of the most common leaked passwords in the world — any attacker will try it first!")
     if len(pw) < 8:
-        problems.append("قصيرة جداً (أقل من 8 أحرف).")
+        problems.append("Too short (fewer than 8 characters).")
     elif len(pw) < 12:
-        tips.append("الطول الحالي مقبول، لكن 12 حرفاً فأكثر أقوى بكثير.")
+        tips.append("Current length is acceptable, but 12+ characters is much stronger.")
     if not re.search(r"[a-z]", pw):
-        tips.append("أضف حروفاً صغيرة (a-z).")
+        tips.append("Add lowercase letters (a-z).")
     if not re.search(r"[A-Z]", pw):
-        tips.append("أضف حروفاً كبيرة (A-Z).")
+        tips.append("Add uppercase letters (A-Z).")
     if not re.search(r"[0-9]", pw):
-        tips.append("أضف أرقاماً.")
+        tips.append("Add digits.")
     if not re.search(r"[^a-zA-Z0-9]", pw):
-        tips.append("أضف رموزاً مثل ! @ # $.")
+        tips.append("Add symbols such as ! @ # $.")
     if re.search(r"(.)\1\1", pw):
-        problems.append("يوجد حرف مكرر 3 مرات متتالية أو أكثر — هذا يضعفها.")
+        problems.append("A character is repeated 3 or more times in a row — this weakens it.")
     if re.search(r"(012|123|234|345|456|567|678|789|890|abc|qwerty)", pw.lower()):
-        problems.append("يوجد تسلسل متوقع (مثل 123 أو abc أو qwerty) — سهل التخمين.")
+        problems.append("Contains a predictable sequence (such as 123, abc or qwerty) — easy to guess.")
 
     bits = entropy_bits(pw)
     if bits < 40:
-        level = "ضعيفة 🔴"
+        level = "WEAK"
     elif bits < 60:
-        level = "متوسطة 🟡"
+        level = "MEDIUM"
     elif bits < 80:
-        level = "قوية 🟢"
+        level = "STRONG"
     else:
-        level = "ممتازة 🏆"
+        level = "EXCELLENT"
 
-    print("\n=== نتيجة الفحص ===")
-    print(f"الطول: {len(pw)} حرف")
-    print(f"القوة التقديرية: {bits:.0f} بت — {level}")
-    print(f"زمن الكسر التقديري بالتخمين السريع: {crack_time_estimate(bits)}")
+    print("\n=== Check result ===")
+    print(f"Length: {len(pw)} characters")
+    print(f"Estimated strength: {bits:.0f} bits — {level}")
+    print(f"Estimated crack time (fast guessing): {crack_time_estimate(bits)}")
     if problems:
-        print("\nمشاكل لازم تتصلح:")
+        print("\nProblems to fix:")
         for p in problems:
-            print(f"  ✗ {p}")
+            print(f"  x {p}")
     if tips:
-        print("\nنصائح للتقوية:")
+        print("\nTips to strengthen it:")
         for t in tips:
-            print(f"  • {t}")
+            print(f"  - {t}")
     if not problems and not tips:
-        print("\nلا توجد ملاحظات — كلمة سر سليمة البنية. تذكّر: لا تعيد استخدامها في موقع آخر!")
-    print("\nملحوظة: هذا تقييم لبنية كلمة السر فقط. الأمان الحقيقي = كلمة قوية + مختلفة لكل حساب + تحقق بخطوتين.")
+        print("\nNo issues found — this password is well built. Remember: never reuse it on another site!")
+    print("\nNote: this only evaluates the password's structure. Real safety = a strong password + a unique one per account + two-factor authentication.")
 
 
 def generate_password(length: int = 16) -> str:
@@ -143,22 +143,22 @@ def main() -> None:
         return
     cmd = args[0]
     if cmd == "check":
-        pw = getpass.getpass("اكتب كلمة السر للفحص (لن تظهر أثناء الكتابة): ")
+        pw = getpass.getpass("Type the password to check (it will stay hidden): ")
         if pw:
             check_password(pw)
         else:
-            print("لم تُكتب أي كلمة سر.")
+            print("No password was entered.")
     elif cmd == "generate":
         length = int(args[1]) if len(args) > 1 else 16
         count = int(args[2]) if len(args) > 2 else 1
         if length < 12:
-            print("الحد الأدنى الآمن للطول هو 12 — سأولّد بطول 12.")
+            print("The safe minimum length is 12 — generating at length 12.")
             length = 12
         for _ in range(count):
             print(generate_password(length))
     elif cmd == "phrase":
         print(generate_phrase())
-        print("عبارة سر: سهلة الحفظ، صعبة التخمين. بدّل كلمة أو اثنتين بكلمات من عندك لتصبح خاصة بك تماماً.")
+        print("A passphrase: easy to remember, hard to guess. Swap one or two words for your own to make it fully personal.")
     else:
         print(__doc__)
 

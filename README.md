@@ -1,55 +1,55 @@
-# 🔐 Password Guard — حارس كلمات السر
+# Password Guard
 
 > **Password Guard** is a free, offline Python tool that checks password strength (entropy, common-password and pattern detection, crack-time estimate) and generates strong random passwords and memorable passphrases. No dependencies, no internet, nothing is stored or sent anywhere.
 
 **Topics:** `password-security` `cybersecurity` `python` `password-generator` `infosec` `security-tools`
 
-أداة بسيطة تعمل على جهازك **محلياً 100%** (من دون أي اتصال بالإنترنت):
+A simple tool that runs **100% locally** on your machine (no internet connection):
 
-- **تفحص** قوة أي كلمة سر وتشرح لك نقاط ضعفها بلغة بسيطة
-- **تولّد** كلمات سر قوية عشوائية، أو «عبارات سر» سهلة الحفظ
+- **Checks** the strength of any password and explains its weaknesses in plain language
+- **Generates** strong random passwords, or easy-to-remember passphrases
 
-## لماذا؟
+## Why?
 
-أشهر سبب لاختراق الحسابات هو كلمات سر ضعيفة أو مكررة بين المواقع.
-هذه الأداة تعلّمك عملياً ما الذي يجعل كلمة السر قوية، وتساعدك تبني عادة سليمة.
+The most common reason accounts get hacked is weak or reused passwords.
+This tool teaches you, hands-on, what makes a password strong — and helps you build the habit.
 
-## التشغيل
+## Usage
 
-تحتاج Python 3 فقط — من دون أي مكتبات خارجية.
+You only need Python 3 — no external libraries.
 
 ```bash
-# فحص كلمة سر (ستكتبها بشكل مخفي ولن تُحفظ في أي مكان)
+# Check a password (typed hidden, never stored anywhere)
 python3 password_guard.py check
 
-# توليد كلمة سر قوية (16 حرفاً)
+# Generate a strong password (16 characters)
 python3 password_guard.py generate
 
-# توليد 5 كلمات سر، طول كل واحدة 20 حرفاً
+# Generate 5 passwords, 20 characters each
 python3 password_guard.py generate 20 5
 
-# توليد عبارة سر سهلة الحفظ
+# Generate an easy-to-remember passphrase
 python3 password_guard.py phrase
 ```
 
-## ماذا يفحص؟
+## What does it check?
 
-- الطول وتنوع الأحرف (صغيرة/كبيرة/أرقام/رموز) وحساب القوة بالبت (Entropy)
-- هل هي من أشهر كلمات السر المسربة عالمياً؟
-- أنماط سهلة التخمين: تسلسلات مثل `123` و`qwerty`، وتكرار الحروف
-- تقدير زمن كسرها بهجوم تخمين سريع
+- Length and character variety (lowercase / uppercase / digits / symbols) and entropy in bits
+- Whether it is one of the world's most common leaked passwords
+- Easy-to-guess patterns: sequences like `123` and `qwerty`, repeated characters
+- An estimate of how long a fast guessing attack would take to crack it
 
-## قواعد الأمان الذهبية
+## Golden rules of password safety
 
-1. كلمة سر **مختلفة لكل حساب** — تسريب موقع واحد لا يفتح بقية حساباتك
-2. الطول أهم من التعقيد: 14 حرفاً فأكثر هدف ممتاز
-3. فعّل **التحقق بخطوتين (2FA)** دائماً
-4. استخدم مدير كلمات سر بدلاً من حفظها في الملاحظات أو الذاكرة
+1. A **different password for every account** — a leak on one site must not open the rest
+2. Length beats complexity: 14+ characters is an excellent target
+3. Always enable **two-factor authentication (2FA)**
+4. Use a password manager instead of notes or memory
 
-## تنبيه
+## Disclaimer
 
-هذه أداة تعليمية دفاعية. تقييمها تقدير لبنية كلمة السر، وليس ضماناً مطلقاً للأمان.
+This is an educational, defensive tool. Its score is an estimate of a password's structure, not an absolute guarantee of safety.
 
-## الرخصة
+## License
 
-MIT — استخدمها وعدّلها وانشرها بحرية مع ذكر المصدر.
+MIT — use it, modify it and share it freely with attribution.
