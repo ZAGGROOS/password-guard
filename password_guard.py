@@ -12,6 +12,7 @@ Usage:
 """
 import getpass
 import math
+import random
 import re
 import secrets
 import string
@@ -26,11 +27,84 @@ COMMON_PASSWORDS = {
     "mustang", "password123", "ahmed", "mohamed", "egypt", "cairo",
 }
 
+# 590 common, easy-to-picture English words for memorable passphrases.
+# A passphrase of 4 different words from this list carries ~37 bits of
+# entropy from the words alone, before the trailing number is added.
 WORDLIST = [
-    "river", "falcon", "desert", "pyramid", "coffee", "window",
-    "garden", "silver", "orange", "planet", "bridge", "candle",
-    "harbor", "meadow", "rocket", "saffron", "tiger", "velvet",
-    "walnut", "zephyr", "anchor", "breeze", "copper", "dolphin",
+    # animals
+    "cat", "dog", "bird", "fish", "lion", "tiger", "bear", "wolf", "fox", "deer",
+    "rabbit", "mouse", "horse", "cow", "sheep", "goat", "pig", "duck", "hen", "owl",
+    "eagle", "shark", "whale", "snake", "frog", "turtle", "monkey", "zebra", "giraffe", "camel",
+    "donkey", "buffalo", "panda", "koala", "penguin", "dolphin", "octopus", "butterfly", "bee", "ant",
+    "spider", "crab", "snail", "bat", "otter", "beaver", "raccoon", "falcon", "hawk", "raven",
+    "crow", "sparrow", "pigeon", "goose", "swan", "peacock", "moose", "elk", "llama", "hyena",
+    # nature and weather
+    "river", "ocean", "sea", "lake", "mountain", "valley", "desert", "forest", "island", "beach",
+    "stone", "rock", "sand", "wave", "cloud", "rain", "snow", "wind", "storm", "thunder",
+    "lightning", "rainbow", "sun", "moon", "star", "sky", "earth", "fire", "water", "ice",
+    "tree", "leaf", "flower", "rose", "tulip", "garden", "meadow", "field", "hill", "cave",
+    "cliff", "coast", "shore", "pond", "stream", "glacier", "volcano", "canyon", "oasis", "harbor",
+    # food and drink
+    "coffee", "tea", "milk", "bread", "rice", "apple", "banana", "orange", "grape", "lemon",
+    "melon", "peach", "pear", "plum", "cherry", "mango", "fig", "date", "olive", "honey",
+    "sugar", "salt", "pepper", "cheese", "butter", "egg", "cake", "cookie", "pizza", "soup",
+    "salad", "carrot", "potato", "tomato", "onion", "garlic", "basil", "mint", "ginger", "almond",
+    "walnut", "hazelnut", "peanut", "cashew", "pistachio", "coconut", "quince", "apricot", "kiwi", "berry",
+    # home and objects
+    "window", "door", "key", "lock", "chair", "table", "bed", "lamp", "mirror", "clock",
+    "book", "pen", "pencil", "paper", "box", "bag", "hat", "shoe", "sock", "shirt",
+    "coat", "dress", "ring", "watch", "phone", "camera", "radio", "bridge", "ladder", "rope",
+    "candle", "bottle", "glass", "plate", "spoon", "fork", "knife", "bowl", "basket", "bucket",
+    "broom", "towel", "soap", "comb", "brush", "needle", "thread", "button", "pocket", "wallet",
+    # places and travel
+    "city", "town", "village", "street", "road", "market", "shop", "school", "house", "home",
+    "castle", "tower", "temple", "museum", "library", "station", "airport", "port", "farm", "park",
+    "hotel", "camp", "tent", "boat", "ship", "train", "plane", "car", "bus", "bike",
+    "rocket", "anchor", "sail", "wheel", "engine", "ticket", "map", "compass", "journey", "voyage",
+    # colors and materials
+    "red", "blue", "green", "gold", "silver", "copper", "iron", "steel", "bronze", "ivory",
+    "amber", "jade", "ruby", "pearl", "crystal", "velvet", "silk", "cotton", "leather", "wood",
+    "marble", "granite", "diamond", "emerald", "sapphire", "topaz", "coral", "onyx", "quartz", "linen",
+    # actions and qualities
+    "swift", "brave", "calm", "bright", "happy", "gentle", "quiet", "rapid", "steady", "clever",
+    "bold", "kind", "proud", "free", "wild", "warm", "cool", "fresh", "sweet", "sharp",
+    "smooth", "solid", "grand", "noble", "royal", "magic", "golden", "silent", "hidden", "ancient",
+    # time, sky and everyday concepts
+    "dawn", "dusk", "noon", "night", "morning", "evening", "spring", "summer", "autumn", "winter",
+    "season", "harvest", "shadow", "light", "dream", "song", "dance", "story", "poem", "music",
+    "drum", "flute", "violin", "guitar", "piano", "trumpet", "harp", "bell", "chorus", "melody",
+    # work, tools and ideas
+    "hammer", "anvil", "plow", "saddle", "shield", "sword", "arrow", "spear", "crown", "throne",
+    "banner", "signal", "beacon", "torch", "lantern", "prism", "magnet", "circuit", "pixel", "vector",
+    "atlas", "globe", "orbit", "comet", "meteor", "eclipse", "zenith", "horizon", "equator", "meridian",
+    # actions
+    "run", "jump", "swim", "climb", "fly", "drive", "ride", "walk", "march", "crawl",
+    "leap", "dive", "row", "ski", "skate", "surf", "hunt", "chase", "hide", "seek",
+    "bake", "cook", "wash", "clean", "paint", "draw", "sew", "dig", "plant", "grow",
+    "fix", "open", "close", "push", "pull", "carry", "lift", "throw", "catch", "kick",
+    "spin", "twist", "shake", "smile", "laugh", "shout", "whisper", "listen", "wait", "wander",
+    # people and roles
+    "farmer", "fisher", "baker", "tailor", "smith", "mason", "sailor", "pilot", "driver", "teacher",
+    "doctor", "nurse", "writer", "singer", "dancer", "painter", "hunter", "guard", "soldier", "knight",
+    "wizard", "pirate", "captain", "shepherd", "merchant", "banker", "judge", "poet", "monk", "ranger",
+    "scout", "chief", "elder", "squire", "baron", "duchess", "prince", "princess", "queen", "king",
+    # body
+    "hand", "foot", "eye", "ear", "nose", "mouth", "tooth", "tongue", "neck", "shoulder",
+    "arm", "leg", "knee", "finger", "thumb", "heart", "bone", "skin", "hair", "beard",
+    "brow", "cheek", "chin", "wrist", "ankle", "elbow", "rib", "lung", "vein", "palm",
+    # learning and measures
+    "lesson", "class", "pupil", "exam", "quiz", "grade", "chalk", "desk", "ruler", "eraser",
+    "chart", "graph", "angle", "circle", "square", "triangle", "cube", "sphere", "cone", "meter",
+    "liter", "gram", "volt", "lens", "lever", "pulley", "wedge", "screw", "axle", "gear",
+    # games and sport
+    "goal", "match", "race", "team", "coach", "player", "chess", "dice", "card", "puzzle",
+    "riddle", "maze", "trophy", "medal", "champion", "arena", "stadium", "court", "pitch", "racket",
+    "ball", "net", "glove", "helmet", "jersey", "sprint", "marathon", "boxing", "fencing", "archery",
+    # building and land
+    "brick", "clay", "straw", "reed", "bamboo", "cedar", "oak", "pine", "maple", "birch",
+    "willow", "poplar", "elm", "tile", "dome", "arch", "vault", "column", "pillar", "beam",
+    "rafter", "shingle", "mortar", "cement", "plaster", "thatch", "slate", "flint", "pebble", "boulder",
+    "cobble", "gravel", "silt", "loam", "turf", "moss", "fern", "sponge", "basalt", "obsidian",
 ]
 
 
@@ -72,7 +146,8 @@ def crack_time_estimate(bits: float) -> str:
     return "thousands of years and more — practically unbreakable by guessing"
 
 
-def check_password(pw: str) -> None:
+def evaluate_password(pw: str) -> dict:
+    """Pure evaluation logic, separated from printing so it can be tested."""
     problems = []
     tips = []
 
@@ -105,19 +180,31 @@ def check_password(pw: str) -> None:
     else:
         level = "EXCELLENT"
 
+    return {
+        "length": len(pw),
+        "bits": bits,
+        "level": level,
+        "crack_time": crack_time_estimate(bits),
+        "problems": problems,
+        "tips": tips,
+    }
+
+
+def check_password(pw: str) -> None:
+    r = evaluate_password(pw)
     print("\n=== Check result ===")
-    print(f"Length: {len(pw)} characters")
-    print(f"Estimated strength: {bits:.0f} bits — {level}")
-    print(f"Estimated crack time (fast guessing): {crack_time_estimate(bits)}")
-    if problems:
+    print(f"Length: {r['length']} characters")
+    print(f"Estimated strength: {r['bits']:.0f} bits — {r['level']}")
+    print(f"Estimated crack time (fast guessing): {r['crack_time']}")
+    if r["problems"]:
         print("\nProblems to fix:")
-        for p in problems:
+        for p in r["problems"]:
             print(f"  x {p}")
-    if tips:
+    if r["tips"]:
         print("\nTips to strengthen it:")
-        for t in tips:
+        for t in r["tips"]:
             print(f"  - {t}")
-    if not problems and not tips:
+    if not r["problems"] and not r["tips"]:
         print("\nNo issues found — this password is well built. Remember: never reuse it on another site!")
     print("\nNote: this only evaluates the password's structure. Real safety = a strong password + a unique one per account + two-factor authentication.")
 
@@ -132,8 +219,18 @@ def generate_password(length: int = 16) -> str:
 
 
 def generate_phrase(words: int = 4) -> str:
-    parts = [secrets.choice(WORDLIST) for _ in range(words)]
+    # Words are drawn WITHOUT repetition, so every word adds full entropy
+    parts = random.SystemRandom().sample(WORDLIST, words)
     return "-".join(parts) + str(secrets.randbelow(90) + 10)
+
+
+def parse_int(value: str, name: str):
+    """Parse an integer argument; return None and print a friendly error if invalid."""
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        print(f"Error: {name} must be a number (you typed: {value!r}). Example: generate 16 3")
+        return None
 
 
 def main() -> None:
@@ -149,11 +246,18 @@ def main() -> None:
         else:
             print("No password was entered.")
     elif cmd == "generate":
-        length = int(args[1]) if len(args) > 1 else 16
-        count = int(args[2]) if len(args) > 2 else 1
+        length = parse_int(args[1], "length") if len(args) > 1 else 16
+        if length is None:
+            return
+        count = parse_int(args[2], "count") if len(args) > 2 else 1
+        if count is None:
+            return
         if length < 12:
             print("The safe minimum length is 12 — generating at length 12.")
             length = 12
+        if count < 1:
+            print("Error: count must be at least 1.")
+            return
         for _ in range(count):
             print(generate_password(length))
     elif cmd == "phrase":

@@ -39,6 +39,16 @@ python3 password_guard.py phrase
 - Easy-to-guess patterns: sequences like `123` and `qwerty`, repeated characters
 - An estimate of how long a fast guessing attack would take to crack it
 
+## Passphrases
+
+`phrase` builds a passphrase from **590 common English words**, drawn **without repetition** — about 37 bits of entropy from the words alone, plus a trailing number.
+
+## Testing
+
+```bash
+python3 -m unittest -v
+```
+
 ## Golden rules of password safety
 
 1. A **different password for every account** — a leak on one site must not open the rest
