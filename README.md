@@ -36,8 +36,11 @@ python3 password_guard.py phrase
 
 - Length and character variety (lowercase / uppercase / digits / symbols) and entropy in bits
 - Whether it is one of the world's most common leaked passwords
-- Easy-to-guess patterns: sequences like `123` and `qwerty`, repeated characters
+- Easy-to-guess patterns: sequences like `123`, keyboard walks like `qwerty` or `1qaz`, repeated characters and repeated blocks like `abcabc`
+- Year/date endings (such as `...2024`) — dictionary attacks append years automatically
 - An estimate of how long a fast guessing attack would take to crack it
+
+Generation is safety-bounded: length is clamped to 12–128 characters and count to at most 100, so a typo can never produce a giant output.
 
 ## Passphrases
 

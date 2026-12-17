@@ -18,6 +18,11 @@ import secrets
 import string
 import sys
 
+# Safety bounds for generation, so a typo can never produce a giant
+# output or hang the terminal.
+MAX_LENGTH = 128
+MAX_COUNT = 100
+
 # A small sample of the world's most common leaked passwords — for warning only
 COMMON_PASSWORDS = {
     "123456", "123456789", "12345678", "password", "qwerty", "111111",
@@ -146,6 +151,38 @@ def crack_time_estimate(bits: float) -> str:
     return "thousands of years and more — practically unbreakable by guessing"
 
 
+KEYBOARD_ROWS = [
+    "qwertyuiop", "asdfghjkl", "zxcvbnm", "1234567890",
+    "1qaz", "2wsx", "3edc", "4rfv", "5tgb", "6yhn", "7ujm",
+]
+
+
+def find_keyboard_walk(pw: str):
+    """Return a keyboard-walk substring (4+ keys in a row) if present."""
+    low = pw.lower()
+    for row in KEYBOARD_ROWS:
+        for seq in (row, row[::-1]):
+            for i in range(len(seq) - 3):
+                walk = seq[i:i + 4]
+                if walk in low:
+                    return walk
+    return None
+
+
+def find_repeated_block(pw: str):
+    """Return a repeated block like 'abcabc' or '121212' if present."""
+    m = re.search(r"(.{3,})\1", pw) or re.search(r"(.{2})\1\1", pw)
+    return m.group(0) if m else None
+
+
+def has_date_suffix(pw: str) -> bool:
+    """True if the password ends with a year or a full date — attackers try these early."""
+    return bool(
+        re.search(r"(19|20)\d{2}$", pw)
+        or re.search(r"\d{1,2}[/.\-]\d{1,2}[/.\-](\d{2}|\d{4})$", pw)
+    )
+
+
 def evaluate_password(pw: str) -> dict:
     """Pure evaluation logic, separated from printing so it can be tested."""
     problems = []
@@ -167,8 +204,16 @@ def evaluate_password(pw: str) -> dict:
         tips.append("Add symbols such as ! @ # $.")
     if re.search(r"(.)\1\1", pw):
         problems.append("A character is repeated 3 or more times in a row — this weakens it.")
-    if re.search(r"(012|123|234|345|456|567|678|789|890|abc|qwerty)", pw.lower()):
-        problems.append("Contains a predictable sequence (such as 123, abc or qwerty) — easy to guess.")
+    if re.search(r"(012|123|234|345|456|567|678|789|890|abc)", pw.lower()):
+        problems.append("Contains a predictable sequence (such as 123 or abc) — easy to guess.")
+    walk = find_keyboard_walk(pw)
+    if walk:
+        problems.append(f"Contains a keyboard walk ('{walk}') — keys pressed in a row are among the first patterns attackers try.")
+    block = find_repeated_block(pw)
+    if block:
+        problems.append(f"Contains a repeated block ('{block}') — repeating a chunk adds length without adding real strength.")
+    if has_date_suffix(pw):
+        problems.append("Ends with a year/date — dictionary attacks append years automatically, so this adds almost no protection.")
 
     bits = entropy_bits(pw)
     if bits < 40:
@@ -255,9 +300,15 @@ def main() -> None:
         if length < 12:
             print("The safe minimum length is 12 — generating at length 12.")
             length = 12
+        if length > MAX_LENGTH:
+            print(f"The maximum length is {MAX_LENGTH} — generating at length {MAX_LENGTH}.")
+            length = MAX_LENGTH
         if count < 1:
             print("Error: count must be at least 1.")
             return
+        if count > MAX_COUNT:
+            print(f"The maximum count is {MAX_COUNT} — generating {MAX_COUNT} passwords.")
+            count = MAX_COUNT
         for _ in range(count):
             print(generate_password(length))
     elif cmd == "phrase":
