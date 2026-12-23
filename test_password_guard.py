@@ -7,11 +7,14 @@ from password_guard import (
     WORDLIST,
     entropy_bits,
     evaluate_password,
+    find_disguised_word,
     find_keyboard_walk,
+    find_name_year,
     find_repeated_block,
     generate_password,
     generate_phrase,
     has_date_suffix,
+    normalize_disguise,
     parse_int,
 )
 
@@ -55,7 +58,41 @@ class TestPatterns(unittest.TestCase):
         r = evaluate_password("Falcon2024!")
         self.assertFalse(any("year/date" in p for p in r["problems"]))  # '!' after the year
         r = evaluate_password("Falcon!2024")
-        self.assertTrue(any("year/date" in p for p in r["problems"]))
+        # The disguised-word warning is more specific than the generic
+        # year/date one, so it replaces it for word+year passwords.
+        self.assertTrue(any("Disguised common word" in p for p in r["problems"]))
+
+
+class TestDisguisedWords(unittest.TestCase):
+    def test_leet_disguise_detected_and_penalized(self):
+        self.assertEqual(normalize_disguise("P@ssw0rd"), "password")
+        self.assertEqual(find_disguised_word("P@ssw0rd"), "password")
+        self.assertEqual(find_disguised_word("M0nkey!"), "monkey")
+        r = evaluate_password("P@ssw0rd")
+        self.assertEqual(r["level"], "WEAK")
+        self.assertLessEqual(r["bits"], 28)
+        self.assertTrue(any("Disguised common word" in p and "password" in p
+                            for p in r["problems"]))
+
+    def test_word_plus_year_is_disguised(self):
+        self.assertEqual(find_disguised_word("Ahmed2024"), "ahmed")
+        self.assertEqual(find_disguised_word("Falcon2024!"), "falcon")
+        r = evaluate_password("Ahmed2024")
+        self.assertEqual(r["level"], "WEAK")
+
+    def test_name_plus_year_pattern(self):
+        self.assertEqual(find_name_year("Karim1998!"), ("Karim", "1998"))
+        r = evaluate_password("Karim1998!")
+        self.assertLessEqual(r["bits"], 35)
+        self.assertTrue(any("Name/word + year" in p for p in r["problems"]))
+
+    def test_strong_passwords_not_flagged(self):
+        # A word among other material is not a disguise.
+        self.assertIsNone(find_disguised_word("Tr7!falcon-River-92"))
+        self.assertIsNone(find_name_year("Tr7!falcon-River-92"))
+        self.assertIsNone(find_disguised_word("river-falcon92"))
+        # The plain common password is reported as itself, not as a disguise.
+        self.assertIsNone(find_disguised_word("password"))
 
 
 class TestGenerate(unittest.TestCase):
@@ -71,6 +108,20 @@ class TestGenerate(unittest.TestCase):
             phrase = generate_phrase()
             words = phrase.rstrip("0123456789").rstrip("-").split("-")
             self.assertEqual(len(words), len(set(words)))
+
+    def test_phrase_word_count_and_separator(self):
+        phrase = generate_phrase(6, "_")
+        words = phrase.rstrip("0123456789").split("_")
+        self.assertEqual(len(words), 6)
+        self.assertEqual(len(words), len(set(words)))
+        self.assertTrue(all(w in WORDLIST for w in words))
+        phrase = generate_phrase(3, ".")
+        self.assertEqual(len(phrase.rstrip("0123456789").split(".")), 3)
+
+    def test_phrase_default_unchanged(self):
+        phrase = generate_phrase()
+        words = phrase.rstrip("0123456789").rstrip("-").split("-")
+        self.assertEqual(len(words), 4)
 
     def test_wordlist_is_large_and_unique(self):
         self.assertGreaterEqual(len(WORDLIST), 500)

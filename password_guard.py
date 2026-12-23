@@ -9,6 +9,7 @@ Usage:
   python3 password_guard.py generate       # generate a strong password (16 chars)
   python3 password_guard.py generate 20 5  # generate 5 passwords, 20 chars each
   python3 password_guard.py phrase         # generate an easy-to-remember passphrase
+  python3 password_guard.py phrase 6 _     # passphrase: 6 words, "_" separator
 """
 import getpass
 import math
@@ -22,6 +23,9 @@ import sys
 # output or hang the terminal.
 MAX_LENGTH = 128
 MAX_COUNT = 100
+MIN_PHRASE_WORDS = 3
+MAX_PHRASE_WORDS = 10
+MAX_SEPARATOR_LENGTH = 3
 
 # A small sample of the world's most common leaked passwords — for warning only
 COMMON_PASSWORDS = {
@@ -183,6 +187,56 @@ def has_date_suffix(pw: str) -> bool:
     )
 
 
+# Leet-speak decoding, the way cracking tools normalize a password before
+# comparing it against their dictionaries: P@ssw0rd -> password.
+LEET_DECODE = str.maketrans({
+    "@": "a", "4": "a", "3": "e", "1": "i", "!": "i", "0": "o",
+    "$": "s", "5": "s", "7": "t", "+": "t",
+})
+
+
+def normalize_disguise(pw: str) -> str:
+    """Undo the classic disguises: case, leet-speak, trailing digits/symbols."""
+    core = re.sub(r"[^A-Za-z]+$", "", pw)          # strip trailing digits/symbols
+    core = re.sub(r"^[^A-Za-z]+", "", core)        # and leading decoration
+    return core.lower().translate(LEET_DECODE)
+
+
+def find_disguised_word(pw: str):
+    """Return the common word this password is merely a disguise of, or None.
+
+    Catches P@ssw0rd, M0nkey!, Ahmed2024: after undoing leet-speak and
+    stripping the trailing digits/year/symbols, the whole password reduces
+    to one common password or one common English word. A genuinely strong
+    password that merely contains a word among other material (such as a
+    multi-word passphrase) is NOT flagged.
+    """
+    if pw.lower() in COMMON_PASSWORDS:
+        return None  # already reported as a common password itself
+    core = normalize_disguise(pw)
+    if len(core) >= 4 and core.isalpha() and (core in COMMON_PASSWORDS or core in WORDLIST):
+        return core
+    # A common password buried under a little extra decoration, e.g. xP@ssw0rd99
+    normalized = pw.lower().translate(LEET_DECODE)
+    for word in COMMON_PASSWORDS:
+        if len(word) >= 5 and word.isalpha() and word in normalized \
+                and len(normalized) <= len(word) + 4:
+            return word
+    return None
+
+
+def find_name_year(pw: str):
+    """Return (base, year) for a name/word + year pattern like Karim1998!, or None."""
+    m = re.fullmatch(r"([A-Za-z]{3,})((?:19|20)\d{2})[^A-Za-z0-9]?", pw)
+    if not m:
+        return None
+    base, year = m.group(1), m.group(2)
+    # A capitalised base reads as a name; a known word reads as word+year.
+    if base[0].isupper() or base.lower() in COMMON_PASSWORDS or base.lower() in WORDLIST:
+        return base, year
+    return None
+
+
 def evaluate_password(pw: str) -> dict:
     """Pure evaluation logic, separated from printing so it can be tested."""
     problems = []
@@ -212,10 +266,23 @@ def evaluate_password(pw: str) -> dict:
     block = find_repeated_block(pw)
     if block:
         problems.append(f"Contains a repeated block ('{block}') — repeating a chunk adds length without adding real strength.")
-    if has_date_suffix(pw):
+    disguised = find_disguised_word(pw)
+    name_year = find_name_year(pw)
+    if disguised:
+        problems.append(f"Disguised common word: underneath the leet-speak/digits this is just '{disguised}' — cracking tools undo exactly this disguise, so it adds almost no protection.")
+    elif name_year:
+        base, year = name_year
+        problems.append(f"Name/word + year pattern ('{base}' + {year}) — attackers try every name and word with every year automatically.")
+    if has_date_suffix(pw) and not disguised and not name_year:
         problems.append("Ends with a year/date — dictionary attacks append years automatically, so this adds almost no protection.")
 
     bits = entropy_bits(pw)
+    # Penalize the score: a disguised common word is guessed as fast as the
+    # plain word, no matter how large the raw entropy calculation looks.
+    if disguised:
+        bits = min(bits, 28.0)
+    elif name_year:
+        bits = min(bits, 35.0)
     if bits < 40:
         level = "WEAK"
     elif bits < 60:
@@ -232,6 +299,7 @@ def evaluate_password(pw: str) -> dict:
         "crack_time": crack_time_estimate(bits),
         "problems": problems,
         "tips": tips,
+        "disguised_word": disguised,
     }
 
 
@@ -263,18 +331,20 @@ def generate_password(length: int = 16) -> str:
             return pw
 
 
-def generate_phrase(words: int = 4) -> str:
-    # Words are drawn WITHOUT repetition, so every word adds full entropy
+def generate_phrase(words: int = 4, separator: str = "-") -> str:
+    # Words are drawn WITHOUT repetition, so every word adds full entropy.
+    # More words = a longer, stronger passphrase; the separator is whatever
+    # the user finds easiest to type (default "-").
     parts = random.SystemRandom().sample(WORDLIST, words)
-    return "-".join(parts) + str(secrets.randbelow(90) + 10)
+    return separator.join(parts) + str(secrets.randbelow(90) + 10)
 
 
-def parse_int(value: str, name: str):
+def parse_int(value: str, name: str, example: str = "generate 16 3"):
     """Parse an integer argument; return None and print a friendly error if invalid."""
     try:
         return int(value)
     except (TypeError, ValueError):
-        print(f"Error: {name} must be a number (you typed: {value!r}). Example: generate 16 3")
+        print(f"Error: {name} must be a number (you typed: {value!r}). Example: {example}")
         return None
 
 
@@ -312,7 +382,20 @@ def main() -> None:
         for _ in range(count):
             print(generate_password(length))
     elif cmd == "phrase":
-        print(generate_phrase())
+        words = parse_int(args[1], "words", "phrase 6 _") if len(args) > 1 else 4
+        if words is None:
+            return
+        separator = args[2] if len(args) > 2 else "-"
+        if words < MIN_PHRASE_WORDS:
+            print(f"The safe minimum is {MIN_PHRASE_WORDS} words — generating {MIN_PHRASE_WORDS} words.")
+            words = MIN_PHRASE_WORDS
+        if words > MAX_PHRASE_WORDS:
+            print(f"The maximum is {MAX_PHRASE_WORDS} words — generating {MAX_PHRASE_WORDS} words.")
+            words = MAX_PHRASE_WORDS
+        if len(separator) > MAX_SEPARATOR_LENGTH:
+            print(f"Error: separator must be at most {MAX_SEPARATOR_LENGTH} characters (you typed: {separator!r}). Example: phrase 6 _")
+            return
+        print(generate_phrase(words, separator))
         print("A passphrase: easy to remember, hard to guess. Swap one or two words for your own to make it fully personal.")
     else:
         print(__doc__)
