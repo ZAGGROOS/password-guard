@@ -2,9 +2,12 @@
 import unittest
 
 from password_guard import (
+    AMBIGUOUS_CHARACTERS,
     MAX_COUNT,
     MAX_LENGTH,
     WORDLIST,
+    compare_similarity,
+    edit_distance,
     entropy_bits,
     evaluate_password,
     find_disguised_word,
@@ -95,7 +98,58 @@ class TestDisguisedWords(unittest.TestCase):
         self.assertIsNone(find_disguised_word("password"))
 
 
+class TestSimilarity(unittest.TestCase):
+    def test_identical_passwords(self):
+        r = compare_similarity("Falcon2024!", "Falcon2024!")
+        self.assertEqual(r["verdict"], "IDENTICAL")
+        self.assertEqual(r["similarity"], 1.0)
+        self.assertEqual(r["edit_distance"], 0)
+
+    def test_year_change_is_too_similar(self):
+        r = compare_similarity("Ahmed2024", "Ahmed2025")
+        self.assertEqual(r["verdict"], "TOO SIMILAR")
+        self.assertTrue(any("trailing number/year" in x for x in r["reasons"]))
+
+    def test_capitalisation_and_leet_tweaks_are_too_similar(self):
+        self.assertEqual(compare_similarity("falcon92", "Falcon92")["verdict"],
+                         "TOO SIMILAR")
+        r = compare_similarity("Ahmed2024", "4hm3d2025")
+        self.assertEqual(r["verdict"], "TOO SIMILAR")
+        self.assertTrue(any("Same core word" in x for x in r["reasons"]))
+
+    def test_one_character_change_flagged(self):
+        r = compare_similarity("Tr7!falcon-River-92", "Tr7!falcon-River-93")
+        self.assertEqual(r["edit_distance"], 1)
+        self.assertEqual(r["verdict"], "TOO SIMILAR")
+        self.assertTrue(any("one character" in x for x in r["reasons"]))
+
+    def test_unrelated_passwords_are_different(self):
+        r = compare_similarity("Tr7!falcon-River-92", "quiet-bridge-lantern-47")
+        self.assertEqual(r["verdict"], "DIFFERENT")
+        self.assertLess(r["similarity"], 0.6)
+
+    def test_empty_password_is_unknown(self):
+        self.assertEqual(compare_similarity("", "Falcon2024")["verdict"], "UNKNOWN")
+        self.assertEqual(compare_similarity("Falcon2024", "")["verdict"], "UNKNOWN")
+
+    def test_edit_distance_basics(self):
+        self.assertEqual(edit_distance("kitten", "sitting"), 3)
+        self.assertEqual(edit_distance("", "abc"), 3)
+        self.assertEqual(edit_distance("abc", ""), 3)
+        self.assertEqual(edit_distance("same", "same"), 0)
+
+
 class TestGenerate(unittest.TestCase):
+    def test_no_ambiguous_characters_when_requested(self):
+        for _ in range(50):
+            pw = generate_password(20, avoid_ambiguous=True)
+            self.assertEqual(len(pw), 20)
+            self.assertFalse(any(c in AMBIGUOUS_CHARACTERS for c in pw))
+            # All character classes are still guaranteed.
+            self.assertTrue(any(c.islower() for c in pw))
+            self.assertTrue(any(c.isupper() for c in pw))
+            self.assertTrue(any(c.isdigit() for c in pw))
+            self.assertTrue(any(not c.isalnum() for c in pw))
     def test_generation_bounds_exist(self):
         self.assertLessEqual(MAX_LENGTH, 256)
         self.assertLessEqual(MAX_COUNT, 1000)

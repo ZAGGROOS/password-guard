@@ -22,11 +22,19 @@ You only need Python 3 — no external libraries.
 # Check a password (typed hidden, never stored anywhere)
 python3 password_guard.py check
 
+# Compare two passwords: is the second just a small edit of the first?
+# (both typed hidden, compared locally only)
+python3 password_guard.py similar
+
 # Generate a strong password (16 characters)
 python3 password_guard.py generate
 
 # Generate 5 passwords, 20 characters each
 python3 password_guard.py generate 20 5
+
+# Generate without look-alike characters (0/O, 1/l/I, |) — safe to
+# read aloud, copy from paper, or type on another keyboard
+python3 password_guard.py generate 20 5 --no-ambiguous
 
 # Generate an easy-to-remember passphrase
 python3 password_guard.py phrase
@@ -44,7 +52,11 @@ python3 password_guard.py phrase 6 _
 - **Disguised common words** — `P@ssw0rd`, `M0nkey!` or `Ahmed2024` are just one common word under leet-speak/digits; cracking tools undo that disguise, so the score is penalized accordingly. Name/word + year patterns (such as `Karim1998!`) are flagged too
 - An estimate of how long a fast guessing attack would take to crack it
 
-Generation is safety-bounded: length is clamped to 12–128 characters and count to at most 100, so a typo can never produce a giant output.
+Generation is safety-bounded: length is clamped to 12–128 characters and count to at most 100, so a typo can never produce a giant output. Add `--no-ambiguous` to `generate` to exclude look-alike characters (`0/O`, `1/l/I`, `|`) when the password must be read aloud or copied by hand — all character classes are still guaranteed.
+
+## Is my new password just my old one tweaked?
+
+`similar` compares two passwords (typed hidden, never stored) and warns when the second is merely a small edit of the first: a changed year (`Ahmed2024` → `Ahmed2025`), different capitalisation, a leet-speak swap (`Ahmed2024` → `4hm3d2025`), or a one-character change. That matters because after a leak, attackers do not only replay your exact password on other sites — they automatically try exactly these mutations. Verdicts run from `IDENTICAL` and `TOO SIMILAR` through `SIMILAR` to `DIFFERENT`, with the reasons spelled out.
 
 ## Passphrases
 

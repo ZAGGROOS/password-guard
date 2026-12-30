@@ -6,8 +6,13 @@ It never connects to the internet and never stores the passwords you check.
 
 Usage:
   python3 password_guard.py check          # check a password (typed hidden)
+  python3 password_guard.py similar        # compare two passwords for reuse
+                                           # (both typed hidden, never stored)
   python3 password_guard.py generate       # generate a strong password (16 chars)
   python3 password_guard.py generate 20 5  # generate 5 passwords, 20 chars each
+  python3 password_guard.py generate --no-ambiguous
+                                           # generate without look-alike
+                                           # characters (0/O, 1/l/I, ...)
   python3 password_guard.py phrase         # generate an easy-to-remember passphrase
   python3 password_guard.py phrase 6 _     # passphrase: 6 words, "_" separator
 """
@@ -303,6 +308,111 @@ def evaluate_password(pw: str) -> dict:
     }
 
 
+def edit_distance(a: str, b: str) -> int:
+    """Levenshtein distance: how many single-character edits turn a into b."""
+    if a == b:
+        return 0
+    if not a:
+        return len(b)
+    if not b:
+        return len(a)
+    previous = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        current = [i]
+        for j, cb in enumerate(b, 1):
+            current.append(min(
+                previous[j] + 1,                    # delete
+                current[j - 1] + 1,                 # insert
+                previous[j - 1] + (ca != cb),       # substitute (or match)
+            ))
+        previous = current
+    return previous[-1]
+
+
+def compare_similarity(first: str, second: str) -> dict:
+    """Pure similarity logic: is the second password just a tweak of the first?
+
+    Reuse is dangerous even with small edits: when one site leaks, attackers
+    do not only replay the exact password elsewhere (credential stuffing) —
+    they also try its mutations: changed year, added digit, capitalised,
+    leet-swapped. This check measures that closeness locally; neither
+    password is stored or sent anywhere.
+    """
+    reasons = []
+    if not first or not second:
+        return {"verdict": "UNKNOWN", "similarity": 0.0, "edit_distance": None,
+                "reasons": ["One of the passwords is empty — nothing to compare."]}
+    if first == second:
+        return {"verdict": "IDENTICAL", "similarity": 1.0, "edit_distance": 0,
+                "reasons": ["The two passwords are exactly the same."]}
+
+    distance = edit_distance(first, second)
+    similarity = 1 - distance / max(len(first), len(second))
+
+    # Same core once the classic disguises are undone (case, leet-speak,
+    # trailing digits/year/symbols): Ahmed2024 vs 4hm3d2025 and friends.
+    # Leet-decode BEFORE stripping leading decoration, so the "4" in
+    # "4hm3d" survives as the "a" it disguises.
+    def similarity_core(pw: str) -> str:
+        core = re.sub(r"[^A-Za-z]+$", "", pw)
+        core = core.lower().translate(LEET_DECODE)
+        return re.sub(r"^[^a-z]+|[^a-z]+$", "", core)
+
+    core_first, core_second = similarity_core(first), similarity_core(second)
+    same_core = bool(core_first) and core_first == core_second
+    if same_core:
+        reasons.append(
+            f"Same core word ('{core_first}') once capitalisation, leet-speak "
+            "and trailing digits/year are undone — exactly the mutations "
+            "attackers try first after a leak.")
+    if first.lower() == second.lower():
+        reasons.append("Only the capitalisation differs.")
+    strip_digits = lambda pw: re.sub(r"\d+$", "", pw)
+    if strip_digits(first) == strip_digits(second) and first != second:
+        reasons.append("Only the trailing number/year differs.")
+    if distance == 1:
+        reasons.append("Only one character was changed, added or removed.")
+    elif distance == 2:
+        reasons.append("Only two characters differ.")
+    # A long shared start means the second password grew out of the first.
+    prefix = 0
+    for ca, cb in zip(first, second):
+        if ca != cb:
+            break
+        prefix += 1
+    if prefix >= 4 and prefix >= 0.6 * min(len(first), len(second)):
+        reasons.append(f"They share the same first {prefix} characters.")
+
+    if same_core or similarity >= 0.8:
+        verdict = "TOO SIMILAR"
+    elif similarity >= 0.6:
+        verdict = "SIMILAR"
+    else:
+        verdict = "DIFFERENT"
+    return {"verdict": verdict, "similarity": similarity,
+            "edit_distance": distance, "reasons": reasons}
+
+
+def check_similarity(first: str, second: str) -> None:
+    r = compare_similarity(first, second)
+    print("\n=== Similarity result ===")
+    print(f"Verdict: {r['verdict']}  (similarity {r['similarity']:.0%}"
+          + (f", {r['edit_distance']} edit(s) apart)" if r["edit_distance"] is not None else ")"))
+    for reason in r["reasons"]:
+        print(f"  - {reason}")
+    if r["verdict"] in ("IDENTICAL", "TOO SIMILAR"):
+        print("\nTreat these as the SAME password. If one site leaks, the other")
+        print("falls with it: attackers replay leaked passwords on other sites")
+        print("and automatically try small mutations like these. Use a truly")
+        print("unrelated password per account (a password manager makes this easy).")
+    elif r["verdict"] == "SIMILAR":
+        print("\nThese are close relatives. A leak of one gives an attacker a")
+        print("big head start on the other — prefer unrelated passwords per account.")
+    elif r["verdict"] == "DIFFERENT":
+        print("\nNo meaningful resemblance — this is what 'a different password")
+        print("for every account' should look like. Keep 2FA on as well.")
+
+
 def check_password(pw: str) -> None:
     r = evaluate_password(pw)
     print("\n=== Check result ===")
@@ -322,8 +432,16 @@ def check_password(pw: str) -> None:
     print("\nNote: this only evaluates the password's structure. Real safety = a strong password + a unique one per account + two-factor authentication.")
 
 
-def generate_password(length: int = 16) -> str:
+# Look-alike characters that are easy to misread or mistype when a password
+# has to be read aloud, copied from paper, or typed on another keyboard:
+# zero vs capital O, one vs lowercase L vs capital i, and the pipe/backtick.
+AMBIGUOUS_CHARACTERS = "0O1lI|`"
+
+
+def generate_password(length: int = 16, avoid_ambiguous: bool = False) -> str:
     alphabet = string.ascii_letters + string.digits + "!@#$%^&*()-_=+"
+    if avoid_ambiguous:
+        alphabet = "".join(c for c in alphabet if c not in AMBIGUOUS_CHARACTERS)
     while True:
         pw = "".join(secrets.choice(alphabet) for _ in range(length))
         if (re.search(r"[a-z]", pw) and re.search(r"[A-Z]", pw)
@@ -360,11 +478,25 @@ def main() -> None:
             check_password(pw)
         else:
             print("No password was entered.")
+    elif cmd == "similar":
+        # Both passwords are typed hidden and compared locally only.
+        first = getpass.getpass("Type the first password (it will stay hidden): ")
+        second = getpass.getpass("Type the second password (it will stay hidden): ")
+        if first and second:
+            check_similarity(first, second)
+        else:
+            print("Both passwords are needed for the comparison.")
     elif cmd == "generate":
-        length = parse_int(args[1], "length") if len(args) > 1 else 16
+        avoid_ambiguous = "--no-ambiguous" in args
+        positional = [a for a in args[1:] if a != "--no-ambiguous"]
+        if any(a.startswith("-") for a in positional):
+            print("Error: unknown option. The only generate option is --no-ambiguous. "
+                  "Example: generate 20 5 --no-ambiguous")
+            return
+        length = parse_int(positional[0], "length") if positional else 16
         if length is None:
             return
-        count = parse_int(args[2], "count") if len(args) > 2 else 1
+        count = parse_int(positional[1], "count") if len(positional) > 1 else 1
         if count is None:
             return
         if length < 12:
@@ -380,7 +512,10 @@ def main() -> None:
             print(f"The maximum count is {MAX_COUNT} — generating {MAX_COUNT} passwords.")
             count = MAX_COUNT
         for _ in range(count):
-            print(generate_password(length))
+            print(generate_password(length, avoid_ambiguous=avoid_ambiguous))
+        if avoid_ambiguous:
+            print("(Generated without look-alike characters: no 0/O, 1/l/I or | — "
+                  "safe to read aloud or copy by hand.)")
     elif cmd == "phrase":
         words = parse_int(args[1], "words", "phrase 6 _") if len(args) > 1 else 4
         if words is None:
